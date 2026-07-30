@@ -4,3 +4,44 @@
 # DOMAIN,example.com
 # DOMAIN-SUFFIX,example.org
 # IP-CIDR,192.0.2.0/24,no-resolve
+
+DOMAIN-SUFFIX,cpu.edu.cn
+DOMAIN-SUFFIX,bing.com
+DOMAIN-SUFFIX,nih.gov
+DOMAIN-SUFFIX,visualstudio.com
+DOMAIN-SUFFIX,microsoft.com
+DOMAIN-SUFFIX,xboxlive.com
+DOMAIN-SUFFIX,xboxservices.com
+DOMAIN-SUFFIX,dxy.cn
+DOMAIN-SUFFIX,tencent.com.cn
+
+# wos
+DOMAIN-SUFFIX,webofscience.com
+DOMAIN-SUFFIX,clarivate.com
+DOMAIN-SUFFIX,webofknowledge.com
+DOMAIN-SUFFIX,isiknowledge.com
+DOMAIN-SUFFIX,endnote.com
+DOMAIN-SUFFIX,publons.com
+
+# sciencedirect
+DOMAIN-SUFFIX,sciencedirect.com
+DOMAIN-SUFFIX,elsevier.com
+DOMAIN-SUFFIX,sciencedirectassets.com
+DOMAIN-SUFFIX,els-cdn.com
+DOMAIN-SUFFIX,scopus.com
+DOMAIN-SUFFIX,cell.com
+DOMAIN-SUFFIX,thelancet.com
+DOMAIN-SUFFIX,mendeley.com
+
+# others
+DOMAIN-SUFFIX,wiley.com
+DOMAIN-SUFFIX,acs.org
+DOMAIN-SUFFIX,nature.com
+DOMAIN-SUFFIX,springer.com
+DOMAIN-SUFFIX,springernature.com
+DOMAIN-SUFFIX,rsc.org
+DOMAIN-SUFFIX,tandfonline.com
+DOMAIN-SUFFIX,oup.com
+DOMAIN-SUFFIX,cambridge.org
+DOMAIN-SUFFIX,ieee.org
+DOMAIN-SUFFIX,sciencedaily.com

@@ -6,6 +6,7 @@ branch = "main"
 [policies.mihomo]
 proxy = "其他代理"
 ai_proxy = "AI代理"
+microsoft_proxy = "微软代理"
 direct = "DIRECT"
 reject = "REJECT"
 final = "DIRECT"
@@ -14,15 +15,27 @@ final = "DIRECT"
 type = "select"
 keywords = ["美国", "日本", "新加坡", "英国", "加拿大", "德国"]
 
-[mihomo_groups.proxy]
+[mihomo_groups.microsoft_proxy]
 type = "url-test"
-keywords = ["台湾", "香港"]
+keywords = ["台湾"]
 url = "https://www.gstatic.com/generate_204"
 interval = 300
+tolerance = 100
+
+[mihomo_groups.proxy]
+type = "url-test"
+keywords = ["台湾", "香港", "韩国", "日本", "新加坡"]
+url = "https://www.gstatic.com/generate_204"
+interval = 300
+tolerance = 100
+
+[mihomo_process_rules]
+direct = ["EndNote.exe", "UniGetUI.exe"]
 
 [policies.shadowrocket]
 proxy = "PROXY"
 ai_proxy = "🇺🇸/美国/02/"
+microsoft_proxy = "PROXY"
 direct = "DIRECT"
 reject = "REJECT"
 final = "DIRECT"
@@ -32,7 +45,7 @@ id = "custom-direct"
 type = "local"
 path = "rules/custom-direct.list"
 policy = "direct"
-enabled = false
+enabled = true
 
 [[rules]]
 id = "custom-proxy"
@@ -47,6 +60,20 @@ type = "local"
 path = "rules/custom-reject.list"
 policy = "reject"
 enabled = false
+
+[[rules]]
+id = "google"
+type = "quixoticheart"
+upstream_name = "google"
+policy = "ai_proxy"
+enabled = true
+
+[[rules]]
+id = "youtube"
+type = "quixoticheart"
+upstream_name = "youtube"
+policy = "ai_proxy"
+enabled = true
 
 [[rules]]
 id = "cn"
@@ -91,10 +118,17 @@ policy = "proxy"
 enabled = true
 
 [[rules]]
-id = "google"
+id = "microsoft-cn"
 type = "quixoticheart"
-upstream_name = "google"
-policy = "proxy"
+upstream_name = "microsoft-cn"
+policy = "direct"
+enabled = true
+
+[[rules]]
+id = "microsoft"
+type = "quixoticheart"
+upstream_name = "microsoft"
+policy = "microsoft_proxy"
 enabled = true
 
 [[rules]]
@@ -133,8 +167,15 @@ policy = "proxy"
 enabled = true
 
 [[rules]]
-id = "youtube"
+id = "games-cn"
 type = "quixoticheart"
-upstream_name = "youtube"
+upstream_name = "games-cn"
+policy = "direct"
+enabled = true
+
+[[rules]]
+id = "games"
+type = "quixoticheart"
+upstream_name = "games"
 policy = "proxy"
 enabled = true

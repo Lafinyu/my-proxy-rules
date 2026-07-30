@@ -181,14 +181,63 @@ def get_mihomo_groups(
             "type": group_type,
             "keywords": keywords,
         }
+        include_direct = raw_group.get("include_direct")
+        if include_direct is not None:
+            if not isinstance(include_direct, bool):
+                raise BuildError(f"{context}.include_direct 必须是布尔值。")
+            if include_direct and group_type != "select":
+                raise BuildError(f"{context}.include_direct 仅支持 select 策略组。")
+            if include_direct:
+                group["include_direct"] = True
         if group_type == "url-test":
             group["url"] = require_string(raw_group, "url", context)
             interval = raw_group.get("interval")
             if not isinstance(interval, int) or isinstance(interval, bool) or interval <= 0:
                 raise BuildError(f"{context}.interval 必须是正整数。")
             group["interval"] = interval
+            tolerance = raw_group.get("tolerance")
+            if tolerance is not None:
+                if (
+                    not isinstance(tolerance, int)
+                    or isinstance(tolerance, bool)
+                    or tolerance < 0
+                ):
+                    raise BuildError(f"{context}.tolerance 必须是非负整数。")
+                group["tolerance"] = tolerance
         groups.append(group)
     return groups
+
+
+def get_mihomo_process_rules(
+    data: dict[str, Any],
+    policies: dict[str, str],
+) -> list[str]:
+    """Return Mihomo-only process rules in TOML order."""
+    raw_rules = data.get("mihomo_process_rules", {})
+    if not isinstance(raw_rules, dict):
+        raise BuildError("[mihomo_process_rules] 必须是 TOML 表。")
+
+    result: list[str] = []
+    seen_names: set[str] = set()
+    for policy_key, raw_names in raw_rules.items():
+        context = f"mihomo_process_rules.{policy_key}"
+        if policy_key not in policies:
+            raise BuildError(f"{context} 未在 policies.mihomo 中定义。")
+        if not isinstance(raw_names, list):
+            raise BuildError(f"{context} 必须是字符串数组。")
+
+        for index, raw_name in enumerate(raw_names, start=1):
+            if not isinstance(raw_name, str) or not raw_name.strip():
+                raise BuildError(f"{context}[{index}] 必须是非空字符串。")
+            process_name = raw_name.strip()
+            if any(character in process_name for character in (",", "\n", "\r")):
+                raise BuildError(f"{context}[{index}] 包含不允许的逗号或换行。")
+            normalized_name = process_name.casefold()
+            if normalized_name in seen_names:
+                raise BuildError(f"Mihomo 进程名重复: {process_name}")
+            seen_names.add(normalized_name)
+            result.append(f"PROCESS-NAME,{process_name},{policies[policy_key]}")
+    return result
 
 
 def local_rule_url(owner: str, name: str, branch: str, path: str) -> str:
@@ -258,6 +307,7 @@ def render_mihomo_script(data: dict[str, Any]) -> str:
     policies = get_policies(data, "mihomo")
     final_policy = get_final_policy(data, "mihomo")
     proxy_groups = get_mihomo_groups(data, policies)
+    process_rules = get_mihomo_process_rules(data, policies)
     dynamic_policy_keys = {
         str(group["policy_key"])
         for group in proxy_groups
@@ -296,6 +346,7 @@ def render_mihomo_script(data: dict[str, Any]) -> str:
 
     providers_json = json.dumps(providers, ensure_ascii=False, indent=2)
     groups_json = json.dumps(proxy_groups, ensure_ascii=False, indent=2)
+    process_rules_json = json.dumps(process_rules, ensure_ascii=False, indent=2)
     entries_json = json.dumps(rule_entries, ensure_ascii=False, indent=2)
     final_rule_json = json.dumps(f"MATCH,{final_policy}", ensure_ascii=False)
     return (
@@ -303,6 +354,7 @@ def render_mihomo_script(data: dict[str, Any]) -> str:
         "// 请勿直接编辑；请修改 config/rules.toml 或 rules/ 后重新构建。\n\n"
         f"const RULE_PROVIDERS = {providers_json};\n\n"
         f"const PROXY_GROUPS = {groups_json};\n\n"
+        f"const PROCESS_RULES = {process_rules_json};\n\n"
         f"const RULE_ENTRIES = {entries_json};\n\n"
         "function createProxyGroups(config) {\n"
         "  const ownedNames = new Set(PROXY_GROUPS.map(group => group.name));\n"
@@ -323,14 +375,20 @@ def render_mihomo_script(data: dict[str, Any]) -> str:
         "    if (matchedNames.length === 0) {\n"
         "      continue;\n"
         "    }\n"
+        "    const groupProxies = group.include_direct\n"
+        "      ? [...new Set([...matchedNames, \"DIRECT\"])]\n"
+        "      : matchedNames;\n"
         "    const generatedGroup = {\n"
         "      name: group.name,\n"
         "      type: group.type,\n"
-        "      proxies: matchedNames\n"
+        "      proxies: groupProxies\n"
         "    };\n"
         "    if (group.type === \"url-test\") {\n"
         "      generatedGroup.url = group.url;\n"
         "      generatedGroup.interval = group.interval;\n"
+        "      if (group.tolerance !== undefined) {\n"
+        "        generatedGroup.tolerance = group.tolerance;\n"
+        "      }\n"
         "    }\n"
         "    generatedGroups.push(generatedGroup);\n"
         "    activeGroupNames.add(group.name);\n"
@@ -344,13 +402,17 @@ def render_mihomo_script(data: dict[str, Any]) -> str:
         "    ...RULE_PROVIDERS\n"
         "  };\n\n"
         "  const activeGroupNames = createProxyGroups(config);\n"
+        "  if (PROCESS_RULES.length > 0 &&\n"
+        "      (!config[\"find-process-mode\"] || config[\"find-process-mode\"] === \"off\")) {\n"
+        "    config[\"find-process-mode\"] = \"strict\";\n"
+        "  }\n"
         "  const rules = RULE_ENTRIES\n"
         "    .filter(entry => {\n"
         "      return !entry.required_group || activeGroupNames.has(entry.required_group);\n"
         "    })\n"
         "    .map(entry => entry.rule);\n\n"
         "  // 本项目采用白名单代理模式，未匹配流量直接连接。\n"
-        f"  config.rules = [...rules, {final_rule_json}];\n"
+        f"  config.rules = [...PROCESS_RULES, ...rules, {final_rule_json}];\n"
         "  return config;\n"
         "}\n"
     )

@@ -2,6 +2,22 @@
 
 `my-proxy-rules` 用一份按顺序维护的规则清单，同时生成 Clash Verge Rev 全局扩展脚本和可直接选用的完整 Shadowrocket 配置。项目只保存自己的补充规则；第三方规则通过远程 URL 引用，不复制、不重新发布。
 
+## 直接使用
+
+FlClash / Mihomo 全局扩展脚本：
+
+```text
+https://raw.githubusercontent.com/Lafinyu/my-proxy-rules/refs/heads/main/dist/mihomo-global-script.js
+```
+
+Shadowrocket 完整配置：
+
+```text
+https://raw.githubusercontent.com/Lafinyu/my-proxy-rules/refs/heads/main/dist/shadowrocket-rules.conf
+```
+
+仓库更新后，在对应客户端中刷新上述远程文件即可。FlClash 应使用第一个 JavaScript 地址；第二个地址只用于 Shadowrocket。
+
 ## 设计逻辑
 
 - `config/rules.toml` 是规则分类、策略和顺序的唯一配置来源。
@@ -75,6 +91,10 @@ type = "url-test"
 keywords = ["台湾", "香港"]
 url = "https://www.gstatic.com/generate_204"
 interval = 300
+tolerance = 100
+
+[mihomo_process_rules]
+direct = ["EndNote.exe", "UniGetUI.exe"]
 
 [policies.shadowrocket]
 proxy = "PROXY"
@@ -86,7 +106,9 @@ final = "DIRECT"
 
 `final` 控制未匹配流量的最终策略。Mihomo 生成 `MATCH,DIRECT`，Shadowrocket 生成 `FINAL,DIRECT`。
 
-Mihomo 全局脚本从每个订阅的 `config.proxies` 中按关键词筛选节点。`AI代理` 是手动选择的 `select` 组，`其他代理` 是每 300 秒测速的 `url-test` 组。某组没有匹配节点时，脚本不创建该组，也不添加指向它的规则，相应流量最终走 `DIRECT`。Shadowrocket 的 AI 规则使用指定策略，其他代理规则使用内置 `PROXY`，随首页当前选中的节点切换。
+Mihomo 全局脚本从每个订阅的 `config.proxies` 中按关键词筛选节点。`AI代理` 是手动选择的 `select` 组，`其他代理` 是每 300 秒测速的 `url-test` 组，并设置 `tolerance = 100`，只有候选节点至少快 100 毫秒时才切换，减少延迟小幅波动造成的来回切换。某组没有匹配节点时，脚本不创建该组，也不添加指向它的规则，相应流量最终走 `DIRECT`。Shadowrocket 的 AI 规则使用指定策略，其他代理规则使用内置 `PROXY`，随首页当前选中的节点切换。
+
+`[mihomo_process_rules]` 用于 Windows 上的 Mihomo 进程规则，键是逻辑策略，值是进程可执行文件名数组。例如上面的配置会生成 `PROCESS-NAME,EndNote.exe,DIRECT` 和 `PROCESS-NAME,UniGetUI.exe,DIRECT`。进程规则会排在所有 `RULE-SET` 之前；同一进程名不能重复。它们不会进入 Shadowrocket 配置。
 
 Shadowrocket 的 `[General]`、`[Host]` 和 `[URL Rewrite]` 位于 `config/shadowrocket-base.conf`。其中 `[Rule]` 必须保留唯一的 `{{GENERATED_RULES}}` 占位符，构建时会用 `rules.toml` 生成的规则和 `FINAL` 替换它。不要在基础配置的 `[Rule]` 中手工添加其他规则；需要补充规则时使用 `rules/` 和 `rules.toml`。
 
@@ -120,6 +142,8 @@ IP-CIDR6,2001:db8::/32,no-resolve
 空行和以 `#` 开头的注释会被忽略。添加后运行构建和检查。
 
 由于最终策略已经是 `DIRECT`，一般不需要向 `custom-direct.list` 添加规则。只有某个地址会先被较宽泛的代理规则命中、但你希望它例外直连时，才需要启用 `custom-direct` 并把它排在对应代理规则之前。
+
+Windows 应用整体直连不要写进共享的 `.list` 文件，而应把实际可执行文件名加入 `config/rules.toml` 的 `[mihomo_process_rules]`。应用可能包含多个进程，需要按 Clash Verge Rev 的连接记录补齐。使用进程规则时建议开启 Mihomo 的 TUN 模式；仅开启系统代理时，只能接管遵循系统代理的应用流量，无法保证覆盖该应用的全部连接。
 
 ## 引用新的 QuixoticHeart 分类
 
@@ -159,16 +183,22 @@ python scripts/check.py
 
 构建会覆盖 `dist/mihomo-global-script.js` 和 `dist/shadowrocket-rules.conf`。后者是由 Shadowrocket 基础配置与统一规则合成的完整配置。检查脚本不会修改文件，而是重新在内存中生成预期内容并与 `dist/` 比较；如果不一致，会提示先重新构建。
 
-在 Git Bash 中也可以用 `generate.sh` 一次完成构建、检查、暂存、提交和推送：
+在 Git Bash 中也可以用 `generate.sh` 一次完成构建、检查、暂存、提交和推送。只调整具体规则时不传提交说明，脚本会 amend 当前提交并使用 `--force-with-lease` 安全覆盖远端最新版本，不增加提交数量：
 
 ```bash
-./generate.sh "Update proxy rules"
+./generate.sh
 ```
 
-脚本要求暂存区在运行前为空，避免把已有暂存内容混入自动提交。提交说明可以省略，默认使用 `Update proxy rules`。如果 Python 不在常规命令路径中，可以指定解释器：
+调整项目功能或特性时传入提交说明，脚本才会创建并正常推送一个新提交：
 
 ```bash
-PYTHON_BIN="/path/to/python" ./generate.sh "Update proxy rules"
+./generate.sh "Add a new feature"
+```
+
+脚本要求暂存区在运行前为空，避免把已有暂存内容混入自动提交。如果 Python 不在常规命令路径中，可以指定解释器：
+
+```bash
+PYTHON_BIN="/path/to/python" ./generate.sh
 ```
 
 ## Clash Verge Rev 使用方法
@@ -178,6 +208,7 @@ PYTHON_BIN="/path/to/python" ./generate.sh "Update proxy rules"
 - 将项目生成的远程 `rule-providers` 合并到订阅已有 provider 中。
 - 根据 `[mihomo_groups]` 关键词创建 `AI代理` 和 `其他代理`。
 - 按 `rules.toml` 顺序设置规则，并以 `MATCH,DIRECT` 收尾。
+- 将 Mihomo 专用进程规则放在所有远程规则之前，并在需要时启用严格进程识别。
 
 在 Clash Verge Rev 中打开“全局扩展脚本”，用生成文件内容替换原脚本，保存后刷新或重新启用当前订阅。脚本会替换自己管理的同名策略组，不需要各订阅预先提供统一策略名称。
 
